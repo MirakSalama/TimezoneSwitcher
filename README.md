@@ -16,11 +16,16 @@
 
 
 * **Always-on-Top Toggle:** Pin the app to stay above active work windows for quick reference during trading sessions or calls.
+* **Daylight Saving Time:** Uses Windows time zone rules so live clocks and conversions follow each region’s current DST schedule.
+* **Floating US Clock Widget:** Always-on-top capsules for local time and Eastern, Central, Mountain, Arizona, Pacific, Alaska, and Hawaii; collapse it to a local-time-only clock.
+* **Rounded, clipped windows:** Keeps animated and translucent content inside the rounded app and widget corners.
 * **Single-File Executable:** Self-contained build with zero external framework dependencies required at runtime.
 
 ---
 
 ## 🚀 Quick Start (Automated PowerShell Build)
+
+Download the latest Windows x64 executable from the [Releases page](https://github.com/MirakSalama/TimezoneSwitcher/releases/latest).
 
 You can build the entire project into a single executable with one command using the included script.
 
@@ -33,7 +38,7 @@ You can build the entire project into a single executable with one command using
 
 1. Clone this repository:
 ```powershell
-git clone https://github.com/your-username/TimezoneSwitcher.git
+git clone https://github.com/MirakSalama/TimezoneSwitcher.git
 cd TimezoneSwitcher
 
 ```
@@ -66,6 +71,7 @@ TimezoneSwitcher/
 ├── App.xaml / App.xaml.cs       # Application setup, themes, and global logging
 ├── MainWindow.xaml (.cs)        # Main dashboard, quick switch list & time converter
 ├── SettingsWindow.xaml (.cs)    # Settings UI (themes, opacity slider, fonts)
+├── ClockWidgetWindow.xaml (.cs) # Floating US timezone clock widget
 └── TimezoneSwitcher.csproj     # .NET 10 project file
 
 ```
