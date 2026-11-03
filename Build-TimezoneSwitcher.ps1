@@ -260,9 +260,11 @@ $MainWindowXamlContent = @"
         WindowStyle="None"
         Background="Transparent"
         Foreground="{DynamicResource PrimaryTextBrush}"
-        Closing="Window_Closing">
+        Closing="Window_Closing"
+        Loaded="Window_Loaded"
+        SizeChanged="Window_SizeChanged">
 
-    <Border CornerRadius="12" Background="{DynamicResource WindowBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" ClipToBounds="True">
+    <Border x:Name="RootBorder" CornerRadius="12" Background="{DynamicResource WindowBackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" ClipToBounds="True">
         <Grid Margin="0">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
@@ -320,6 +322,7 @@ $MainWindowXamlContent = @"
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="BtnSettings" Content="⚙" Click="BtnSettings_Click" Width="26" Height="26" Background="Transparent" Foreground="{DynamicResource SecondaryTextBrush}" BorderThickness="0" FontSize="15" Cursor="Hand"/>
                         <Button x:Name="BtnPin" Content="📌" Click="BtnPin_Click" Width="26" Height="26" Background="Transparent" Foreground="{DynamicResource SecondaryTextBrush}" BorderThickness="0" FontSize="13" Cursor="Hand" Margin="2,0,0,0"/>
+                        <Button x:Name="BtnWidget" Content="◷" Click="BtnWidget_Click" ToolTip="Show floating US clocks" Width="26" Height="26" Background="Transparent" Foreground="{DynamicResource SecondaryTextBrush}" BorderThickness="0" FontSize="16" Cursor="Hand" Margin="2,0,0,0"/>
                         <Button x:Name="BtnMinimize" Content="─" Click="BtnMinimize_Click" Width="26" Height="26" Background="Transparent" Foreground="{DynamicResource SecondaryTextBrush}" BorderThickness="0" FontSize="12" Cursor="Hand" Margin="2,0,0,0"/>
                         <Button x:Name="BtnClose" Content="✕" Click="BtnClose_Click" Width="26" Height="26" Background="Transparent" Foreground="#FF5555" BorderThickness="0" FontSize="13" FontWeight="Bold" Cursor="Hand" Margin="2,0,0,0"/>
                     </StackPanel>
@@ -530,6 +533,7 @@ namespace $ProjectName
         private readonly List<Particle> _particles = new List<Particle>();
         private readonly List<Line> _connectionLines = new List<Line>();
         private readonly Random _rand = new Random();
+        private ClockWidgetWindow? _clockWidget;
 
         public ObservableCollection<QuickZoneItem> QuickZones { get; set; } = new ObservableCollection<QuickZoneItem>();
         public bool ShowSeconds { get; set; } = true;
@@ -558,6 +562,17 @@ namespace $ProjectName
 
             UpdateLiveTimes();
             App.Log("MainWindow Initialized successfully.");
+        }
+
+        private void Window_Loaded(object sender, RoutedEventArgs e) => UpdateRoundedWindowClip();
+
+        private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateRoundedWindowClip();
+
+        private void UpdateRoundedWindowClip()
+        {
+            if (RootBorder.ActualWidth <= 0 || RootBorder.ActualHeight <= 0) return;
+            RootBorder.Clip = new RectangleGeometry(
+                new Rect(0, 0, RootBorder.ActualWidth, RootBorder.ActualHeight), 12, 12);
         }
 
         private void Header_MouseDown(object sender, MouseButtonEventArgs e)
@@ -847,6 +862,26 @@ namespace $ProjectName
             settings.ShowDialog();
         }
 
+        private void BtnWidget_Click(object sender, RoutedEventArgs e)
+        {
+            if (_clockWidget is { IsVisible: true })
+            {
+                _clockWidget.Close();
+                _clockWidget = null;
+                BtnWidget.Foreground = (Brush)FindResource("SecondaryTextBrush");
+                return;
+            }
+
+            _clockWidget = new ClockWidgetWindow();
+            _clockWidget.Closed += (_, _) =>
+            {
+                _clockWidget = null;
+                BtnWidget.Foreground = (Brush)FindResource("SecondaryTextBrush");
+            };
+            _clockWidget.Show();
+            BtnWidget.Foreground = (Brush)FindResource("AccentBrush");
+        }
+
         private void BtnPin_Click(object sender, RoutedEventArgs e)
         {
             Topmost = !Topmost;
@@ -903,8 +938,14 @@ namespace $ProjectName
 
             if (CmbConvertZone.SelectedItem is not TimeZoneInfo selectedSourceZone) return;
 
-            DateTime today = DateTime.Today;
+            // Interpret the requested wall-clock time using the selected source zone's
+            // current date, so DST transitions follow that zone's rules rather than the PC's zone.
+            DateTime today = TimeZoneInfo.ConvertTime(DateTime.UtcNow, selectedSourceZone).Date;
             DateTime sourceDateTime = new DateTime(today.Year, today.Month, today.Day, hour, minute, 0);
+
+            // A wall time can be skipped when clocks advance. Move forward to the first
+            // valid local minute; for a repeated hour, TimeZoneInfo uses its standard offset.
+            while (selectedSourceZone.IsInvalidTime(sourceDateTime)) sourceDateTime = sourceDateTime.AddMinutes(1);
 
             foreach (var item in QuickZones)
             {
@@ -946,11 +987,156 @@ namespace $ProjectName
         {
             App.ThemeChanged -= OnThemeChanged;
             _particleTimer.Stop();
+            _clockWidget?.Close();
 
             App.Log($"Window closing. Reverting system timezone to original: '{_initialSystemZoneId}'");
             ApplySystemTimezone(_initialSystemZoneId);
             App.Log("================ Application Exited ================");
         }
+    }
+}
+"@
+
+$ClockWidgetWindowXamlContent = @"
+<Window x:Class="$ProjectName.ClockWidgetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="US Time Zones" Width="310" SizeToContent="Height"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True"
+        Background="Transparent" ShowInTaskbar="False" Topmost="True"
+        WindowStartupLocation="Manual" MouseLeftButtonDown="Window_MouseLeftButtonDown" Loaded="Window_Loaded" SizeChanged="Window_SizeChanged">
+    <Border x:Name="WidgetBorder" CornerRadius="16" Background="#EF101827" BorderBrush="#554C8EFF" BorderThickness="1" Padding="14" ClipToBounds="True">
+        <StackPanel>
+            <Grid x:Name="HeaderGrid" Margin="1,0,1,10">
+                <StackPanel>
+                    <TextBlock x:Name="ZoneTitle" Text="US CLOCKS" Foreground="#8292AD" FontSize="10" FontWeight="Bold"/>
+                    <TextBlock x:Name="LocalClock" Text="LOCAL  --:--" Foreground="White" FontSize="17" FontWeight="SemiBold" Margin="0,3,0,0"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                    <Button x:Name="BtnCollapse" Content="−" Click="ToggleCollapse_Click" ToolTip="Show local time only"
+                            Width="24" Height="24" Background="#202A3A" Foreground="#AAB7CC" BorderThickness="0" FontSize="16" Cursor="Hand" Margin="0,0,4,0"/>
+                    <Button Content="×" Click="Close_Click" ToolTip="Close widget"
+                        Width="24" Height="24" Background="#202A3A" Foreground="#AAB7CC" BorderThickness="0" FontSize="16" Cursor="Hand"/>
+                </StackPanel>
+            </Grid>
+            <ItemsControl x:Name="ZoneList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Background="#A51B2638" CornerRadius="9" Padding="10,7" Margin="0,3">
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Name}" Foreground="#C8D3E4" FontSize="11" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding Abbreviation}" Foreground="#71819B" FontSize="9" Margin="0,2,0,0"/>
+                                </StackPanel>
+                                <TextBlock Grid.Column="1" Text="{Binding Time}" Foreground="#75A7FF" FontFamily="Consolas" FontSize="17" FontWeight="Bold" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</Window>
+"@
+
+$ClockWidgetWindowCsContent = @"
+using System;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Windows;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace $ProjectName
+{
+    public sealed class ClockZoneItem : INotifyPropertyChanged
+    {
+        public string Name { get; init; } = string.Empty;
+        public string Abbreviation { get; init; } = string.Empty;
+        public string ZoneId { get; init; } = string.Empty;
+        private string _time = "--:--";
+        public string Time { get => _time; set { _time = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Time))); } }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    public partial class ClockWidgetWindow : Window
+    {
+        private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromSeconds(1) };
+        private readonly ObservableCollection<ClockZoneItem> _zones = new();
+        private bool _isCollapsed;
+
+        public ClockWidgetWindow()
+        {
+            InitializeComponent();
+            _zones.Add(new() { Name = "Eastern", Abbreviation = "EST / EDT", ZoneId = "Eastern Standard Time" });
+            _zones.Add(new() { Name = "Central", Abbreviation = "CST / CDT", ZoneId = "Central Standard Time" });
+            _zones.Add(new() { Name = "Mountain", Abbreviation = "MST / MDT", ZoneId = "Mountain Standard Time" });
+            _zones.Add(new() { Name = "Arizona", Abbreviation = "MST · no seasonal change", ZoneId = "US Mountain Standard Time" });
+            _zones.Add(new() { Name = "Pacific", Abbreviation = "PST / PDT", ZoneId = "Pacific Standard Time" });
+            _zones.Add(new() { Name = "Alaska", Abbreviation = "AKST / AKDT", ZoneId = "Alaskan Standard Time" });
+            _zones.Add(new() { Name = "Hawaii", Abbreviation = "HST · no seasonal change", ZoneId = "Hawaiian Standard Time" });
+            ZoneList.ItemsSource = _zones;
+            Loaded += (_, _) =>
+            {
+                Left = SystemParameters.WorkArea.Right - ActualWidth - 24;
+                Top = SystemParameters.WorkArea.Bottom - ActualHeight - 48;
+                UpdateClocks();
+                _timer.Tick += (_, _) => UpdateClocks();
+                _timer.Start();
+            };
+            Closed += (_, _) => _timer.Stop();
+        }
+
+        private void Window_Loaded(object sender, RoutedEventArgs e) => UpdateRoundedWindowClip();
+
+        private void Window_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateRoundedWindowClip();
+
+        private void UpdateRoundedWindowClip()
+        {
+            if (WidgetBorder.ActualWidth <= 0 || WidgetBorder.ActualHeight <= 0) return;
+            WidgetBorder.Clip = new RectangleGeometry(
+                new Rect(0, 0, WidgetBorder.ActualWidth, WidgetBorder.ActualHeight), 16, 16);
+        }
+
+        private void UpdateClocks()
+        {
+            DateTime utcNow = DateTime.UtcNow;
+            var local = TimeZoneInfo.Local;
+            LocalClock.Text = $"LOCAL  {TimeZoneInfo.ConvertTimeFromUtc(utcNow, local):hh:mm:ss tt}";
+            foreach (var zone in _zones)
+            {
+                try
+                {
+                    var time = TimeZoneInfo.ConvertTimeFromUtc(utcNow, TimeZoneInfo.FindSystemTimeZoneById(zone.ZoneId));
+                    zone.Time = time.ToString("hh:mm tt");
+                }
+                catch (TimeZoneNotFoundException) { zone.Time = "--:--"; }
+                catch (InvalidTimeZoneException) { zone.Time = "--:--"; }
+            }
+        }
+
+        private void Window_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            if (e.ButtonState == MouseButtonState.Pressed) DragMove();
+        }
+
+        private void ToggleCollapse_Click(object sender, RoutedEventArgs e)
+        {
+            double previousWidth = ActualWidth;
+            _isCollapsed = !_isCollapsed;
+            ZoneList.Visibility = _isCollapsed ? Visibility.Collapsed : Visibility.Visible;
+            ZoneTitle.Visibility = _isCollapsed ? Visibility.Collapsed : Visibility.Visible;
+            HeaderGrid.Margin = _isCollapsed ? new Thickness(1, 0, 1, 0) : new Thickness(1, 0, 1, 10);
+            WidgetBorder.Padding = _isCollapsed ? new Thickness(10, 8, 10, 8) : new Thickness(14);
+            Width = _isCollapsed ? 260 : 310;
+            Left += previousWidth - Width;
+            BtnCollapse.Content = _isCollapsed ? "+" : "−";
+            BtnCollapse.ToolTip = _isCollapsed ? "Show all US clocks" : "Show local time only";
+        }
+
+        private void Close_Click(object sender, RoutedEventArgs e) => Close();
     }
 }
 "@
@@ -1145,6 +1331,8 @@ Set-Content -Path (Join-Path $TargetDir "App.xaml") -Value $AppXamlContent
 Set-Content -Path (Join-Path $TargetDir "App.xaml.cs") -Value $AppCsContent
 Set-Content -Path (Join-Path $TargetDir "MainWindow.xaml") -Value $MainWindowXamlContent
 Set-Content -Path (Join-Path $TargetDir "MainWindow.xaml.cs") -Value $MainWindowCsContent
+Set-Content -Path (Join-Path $TargetDir "ClockWidgetWindow.xaml") -Value $ClockWidgetWindowXamlContent
+Set-Content -Path (Join-Path $TargetDir "ClockWidgetWindow.xaml.cs") -Value $ClockWidgetWindowCsContent
 Set-Content -Path (Join-Path $TargetDir "SettingsWindow.xaml") -Value $SettingsWindowXamlContent
 Set-Content -Path (Join-Path $TargetDir "SettingsWindow.xaml.cs") -Value $SettingsWindowCsContent
 Set-Content -Path (Join-Path $TargetDir "app.manifest") -Value $AppManifestContent
