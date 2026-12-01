@@ -19,6 +19,7 @@
 * **Daylight Saving Time:** Uses Windows time zone rules so live clocks and conversions follow each region’s current DST schedule.
 * **Floating US Clock Widget:** Always-on-top capsules for local time and Eastern, Central, Mountain, Arizona, Pacific, Alaska, and Hawaii; collapse it to a local-time-only clock.
 * **Rounded, clipped windows:** Keeps animated and translucent content inside the rounded app and widget corners.
+* **Low idle usage:** Pauses the main window's clocks and animations while minimized; the floating clock stays live when open.
 * **Single-File Executable:** Self-contained build with zero external framework dependencies required at runtime.
 
 ---

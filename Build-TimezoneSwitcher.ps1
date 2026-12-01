@@ -261,6 +261,7 @@ $MainWindowXamlContent = @"
         Background="Transparent"
         Foreground="{DynamicResource PrimaryTextBrush}"
         Closing="Window_Closing"
+        StateChanged="Window_StateChanged"
         Loaded="Window_Loaded"
         SizeChanged="Window_SizeChanged">
 
@@ -534,6 +535,7 @@ namespace $ProjectName
         private readonly List<Line> _connectionLines = new List<Line>();
         private readonly Random _rand = new Random();
         private ClockWidgetWindow? _clockWidget;
+        private bool _isMinimizedPaused;
 
         public ObservableCollection<QuickZoneItem> QuickZones { get; set; } = new ObservableCollection<QuickZoneItem>();
         public bool ShowSeconds { get; set; } = true;
@@ -588,6 +590,26 @@ namespace $ProjectName
             this.WindowState = WindowState.Minimized;
         }
 
+        private void Window_StateChanged(object? sender, EventArgs e)
+        {
+            if (WindowState == WindowState.Minimized)
+            {
+                if (_isMinimizedPaused) return;
+                _isMinimizedPaused = true;
+                _timer.Stop();
+                _particleTimer.Stop();
+                StopVisualAnimations();
+                return;
+            }
+
+            if (!_isMinimizedPaused) return;
+            _isMinimizedPaused = false;
+            UpdateLiveTimes();
+            _timer.Start();
+            StartPulseAnimations();
+            ApplyThemeVisuals(App.CurrentTheme);
+        }
+
         private void BtnClose_Click(object sender, RoutedEventArgs e)
         {
             this.Close();
@@ -619,6 +641,14 @@ namespace $ProjectName
 
         private void InitAnimations()
         {
+            StartPulseAnimations();
+
+            _particleTimer.Interval = TimeSpan.FromMilliseconds(33);
+            _particleTimer.Tick += ParticleEngine_Tick;
+        }
+
+        private void StartPulseAnimations()
+        {
             DoubleAnimation pulseAnim = new DoubleAnimation
             {
                 From = 1.0,
@@ -639,9 +669,21 @@ namespace $ProjectName
             PulseScale.BeginAnimation(ScaleTransform.ScaleXProperty, pulseAnim);
             PulseScale.BeginAnimation(ScaleTransform.ScaleYProperty, pulseAnim);
             PulseRing.BeginAnimation(UIElement.OpacityProperty, fadeAnim);
+        }
 
-            _particleTimer.Interval = TimeSpan.FromMilliseconds(33);
-            _particleTimer.Tick += ParticleEngine_Tick;
+        private void StopVisualAnimations()
+        {
+            PulseScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            PulseScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            PulseRing.BeginAnimation(UIElement.OpacityProperty, null);
+            GlowOrb1.BeginAnimation(UIElement.OpacityProperty, null);
+            GlowOrb2.BeginAnimation(UIElement.OpacityProperty, null);
+            Orb1Scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            Orb1Scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            Orb2Scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            Orb2Scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            Orb1Translate.BeginAnimation(TranslateTransform.XProperty, null);
+            Orb2Translate.BeginAnimation(TranslateTransform.YProperty, null);
         }
 
         private void OnThemeChanged(string themeName)
@@ -659,12 +701,12 @@ namespace $ProjectName
             {
                 ParticleCanvas.Visibility = Visibility.Visible;
                 InitParticleSystem(themeName);
-                _particleTimer.Start();
+                if (!_isMinimizedPaused) _particleTimer.Start();
             }
             else if (themeName == "Dark" || themeName == "Light")
             {
                 AmbientMeshCanvas.Visibility = Visibility.Visible;
-                StartBreathingGlow();
+                if (!_isMinimizedPaused) StartBreathingGlow();
             }
         }
 
