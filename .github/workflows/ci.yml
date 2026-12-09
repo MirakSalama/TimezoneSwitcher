@@ -1,0 +1,53 @@
+# CI: syntax-checks the PowerShell build scripts, then runs the full
+# single-file WPF build (Build-TimezoneSwitcher.ps1).
+# If the build job ever fails on a fresh runner, the scripts job is the floor —
+# see the setup guide for how to disable just the build job.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  scripts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse-check PowerShell scripts
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $failed = $false
+          Get-ChildItem -Recurse -Filter '*.ps1' -File | ForEach-Object {
+            $tokens = $null; $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+            if ($errors.Count -gt 0) {
+              $failed = $true
+              Write-Host "::error file=$($_.FullName)::Parse errors in $($_.Name)"
+              $errors | ForEach-Object { Write-Host $_.Message }
+            } else {
+              Write-Host "OK: $($_.Name)"
+            }
+          }
+          if ($failed) { exit 1 }
+
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build single-file executable
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          .\Build-TimezoneSwitcher.ps1
+
+      - name: Upload executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: TimezoneSwitcher
+          path: "TimezoneSwitcher/**/*.exe"
+          if-no-files-found: error
