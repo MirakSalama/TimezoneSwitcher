@@ -1,5 +1,7 @@
 # Timezone Switcher
 
+[![CI on main](https://github.com/MirakSalama/TimezoneSwitcher/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/MirakSalama/TimezoneSwitcher/actions/workflows/ci.yml?query=branch%3Amain)
+
 > **A fast, single-file WPF utility for Windows designed for remote workers, traders, and international teams who need to switch between US market timezones instantly.**
 
 ---
