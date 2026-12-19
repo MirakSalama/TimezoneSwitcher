@@ -133,3 +133,5 @@ Win95 🤓
 ## 📄 License
 
 This project is licensed under the **MIT License**. Feel free to modify, distribute, and adapt for personal or commercial use.
+
+The optional Nord theme uses the [Nord color palette](https://www.nordtheme.com/docs/colors-and-palettes/) by Sven Greb. Its [upstream MIT notice](LICENSES/nord-MIT.txt) is preserved separately.
