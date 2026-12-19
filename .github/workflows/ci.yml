@@ -49,5 +49,8 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: TimezoneSwitcher
-          path: "TimezoneSwitcher/**/*.exe"
+          path: |
+            TimezoneSwitcher/**/*.exe
+            LICENSE
+            LICENSES/nord-MIT.txt
           if-no-files-found: error
